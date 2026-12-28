@@ -1,0 +1,7 @@
+groq
+python-dotenv
+pydantic
+streamlit
+sqlalchemy
+sqlglot
+pandas
