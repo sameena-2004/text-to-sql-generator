@@ -5,3 +5,5 @@ streamlit
 sqlalchemy
 sqlglot
 pandas
+langchain
+langchain-groq
