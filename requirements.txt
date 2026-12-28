@@ -1,9 +1,8 @@
 groq
 python-dotenv
-pydantic
 streamlit
-sqlalchemy
-sqlglot
 pandas
+sqlglot
 langchain
+langchain-core
 langchain-groq

@@ -7,6 +7,19 @@ from test_sql_execution import execute_sql
 
 
 # -----------------------------------
+# Cached SQL Generation
+# -----------------------------------
+
+@st.cache_data(ttl=300, show_spinner=False)
+def generate_sql_cached(question, database_schema):
+
+    return complete_workflow.invoke({
+        "schema": database_schema,
+        "question": question
+    })
+
+
+# -----------------------------------
 # Streamlit Page Configuration
 # -----------------------------------
 
@@ -54,7 +67,9 @@ question = st.text_area(
 
 if st.button("Generate SQL", type="primary"):
 
-    if not question.strip():
+    cleaned_question = " ".join(question.split())
+
+    if not cleaned_question:
 
         st.warning("Please enter a question.")
 
@@ -62,18 +77,24 @@ if st.button("Generate SQL", type="primary"):
 
         try:
 
+            # Step 1: Generate SQL using cached workflow
+
             with st.spinner("Analyzing your question..."):
 
-                # Step 1: Run complete LangChain workflow
-                workflow_result = complete_workflow.invoke({
-                    "schema": schema,
-                    "question": question.strip()
-                })
+                workflow_result = generate_sql_cached(
+                    cleaned_question,
+                    schema
+                )
 
             # Step 2: Check question classification
+
             if "sql" not in workflow_result:
 
-                status = workflow_result.get("status", "UNSUPPORTED")
+                status = workflow_result.get(
+                    "status",
+                    "UNSUPPORTED"
+                )
+
                 message = workflow_result.get(
                     "message",
                     "Unable to process your question."
@@ -88,39 +109,56 @@ if st.button("Generate SQL", type="primary"):
             else:
 
                 # Step 3: Display classification
+
                 st.success("Question classified as VALID.")
 
                 # Step 4: Display analysis results
+
                 with st.expander("View Query Analysis"):
 
                     st.subheader("Query Intent")
+
                     st.write(
                         workflow_result["analysis"]["intent"]
                     )
 
                     st.subheader("Required Tables")
+
                     st.write(
                         workflow_result["analysis"]["tables"]
                     )
 
                     st.subheader("Columns and Conditions")
+
                     st.write(
                         workflow_result["analysis"]["columns"]
                     )
 
                 # Step 5: Display generated SQL
+
                 sql_query = workflow_result["sql"]
 
                 st.subheader("Generated SQL Query")
+
                 st.code(sql_query, language="sql")
 
-                # Step 6: Validate and execute SQL
+                # Step 6: Execute SQL using execution cache
+
                 with st.spinner("Validating and executing SQL..."):
 
                     report = execute_sql(
                         sql_query,
-                        question.strip()
+                        cleaned_question
                     )
+
+                # Display cache status
+
+                if report["cache_hit"]:
+                    st.info("Execution result retrieved from cache.")
+                else:
+                    st.caption("Execution result generated from database.")
+
+                # Step 7: Display execution report
 
                 st.subheader("Execution Report")
 
@@ -134,7 +172,8 @@ if st.button("Generate SQL", type="primary"):
                     report["execution_status"]
                 )
 
-                # Step 7: Display results
+                # Step 8: Display results
+
                 if report["execution_status"] == "SUCCESS":
 
                     st.success("SQL executed successfully.")
@@ -160,7 +199,8 @@ if st.button("Generate SQL", type="primary"):
                     else:
 
                         st.info(
-                            "Query executed successfully. No records found."
+                            "Query executed successfully. "
+                            "No records found."
                         )
 
                 elif report["execution_status"] == "REJECTED":

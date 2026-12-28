@@ -1,15 +1,39 @@
 
 import sqlite3
+import time
 from pathlib import Path
 
-from test_groq_generation import complete_workflow, schema
 from utils.sql_validator import validate_sql
 
-# Define the database location
+
 DB_PATH = Path(__file__).parent / "database" / "sample.db"
+
+# Cache settings
+CACHE_TTL = 300  # 5 minutes
+QUERY_CACHE = {}
 
 
 def execute_sql(sql_query, question):
+
+    cache_key = (sql_query.strip(), question.strip())
+    current_time = time.time()
+
+    # Check whether a successful result is already cached
+    cached_item = QUERY_CACHE.get(cache_key)
+
+    if cached_item:
+
+        cached_result, cached_time = cached_item
+
+        if current_time - cached_time < CACHE_TTL:
+
+            report = cached_result.copy()
+            report["cache_hit"] = True
+
+            return report
+
+        # Remove expired cache entry
+        del QUERY_CACHE[cache_key]
 
     report = {
         "question": question,
@@ -19,10 +43,11 @@ def execute_sql(sql_query, question):
         "columns": [],
         "results": [],
         "row_count": 0,
-        "error": None
+        "error": None,
+        "cache_hit": False
     }
 
-    # Validate SQL before execution
+    # Validate SQL
     is_valid, message = validate_sql(sql_query)
     report["validation_status"] = message
 
@@ -32,7 +57,8 @@ def execute_sql(sql_query, question):
         return report
 
     try:
-        # Open database in read-only mode
+
+        # Read-only database connection
         database_uri = DB_PATH.resolve().as_uri() + "?mode=ro"
 
         connection = sqlite3.connect(
@@ -49,10 +75,8 @@ def execute_sql(sql_query, question):
                 for description in cursor.description or []
             ]
 
-            results = cursor.fetchall()
-
-            report["results"] = results
-            report["row_count"] = len(results)
+            report["results"] = cursor.fetchall()
+            report["row_count"] = len(report["results"])
             report["execution_status"] = "SUCCESS"
 
         finally:
@@ -62,30 +86,43 @@ def execute_sql(sql_query, question):
         report["execution_status"] = "FAILED"
         report["error"] = str(error)
 
+    # Cache only successful SQL executions
+    if report["execution_status"] == "SUCCESS":
+
+        QUERY_CACHE[cache_key] = (
+            report.copy(),
+            current_time
+        )
+
     return report
 
 
+# -----------------------------------
+# Local Cache Test
+# -----------------------------------
+
 if __name__ == "__main__":
 
-    question = "Show the total sales for each product"
+    sql_query = """
+        SELECT product, SUM(amount) AS total_sales
+        FROM orders
+        GROUP BY product
+        ORDER BY total_sales DESC
+    """
 
-    workflow_result = complete_workflow.invoke({
-        "schema": schema,
-        "question": question
-    })
+    question = "Show total sales for each product"
 
-    if "sql" not in workflow_result:
-        print("Classification:", workflow_result["status"])
-        print("Message:", workflow_result["message"])
+    print("\n========== FIRST EXECUTION ==========")
 
-    else:
-        report = execute_sql(
-            workflow_result["sql"],
-            question
-        )
+    first_report = execute_sql(sql_query, question)
+    print(first_report)
+    print("Cache Hit:", first_report["cache_hit"])
 
-        print("\n========== NORMAL SQL TEST ==========")
-        print(report)
+    print("\n========== SECOND EXECUTION ==========")
+
+    second_report = execute_sql(sql_query, question)
+    print(second_report)
+    print("Cache Hit:", second_report["cache_hit"])
 
     print("\n========== DESTRUCTIVE SQL TEST ==========")
 

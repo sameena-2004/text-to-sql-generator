@@ -253,10 +253,10 @@ sql_generation_chain = sql_prompt | llm | output_parser
 
 
 # -----------------------------------
-# Step 8: Define Conditional Routes
+# Step 8: Conditional Routes
 # -----------------------------------
 
-# Route 1: Valid question
+# Valid question route
 valid_route_chain = (
     RunnablePassthrough.assign(
         analysis=analysis_parallel_chain
@@ -278,7 +278,7 @@ valid_route_chain = (
 )
 
 
-# Route 2: Ambiguous question
+# Ambiguous question route
 ambiguous_route_chain = RunnableLambda(
     lambda data: {
         "status": "AMBIGUOUS",
@@ -290,7 +290,7 @@ ambiguous_route_chain = RunnableLambda(
 )
 
 
-# Route 3: Unsupported question
+# Unsupported question route
 unsupported_route_chain = RunnableLambda(
     lambda data: {
         "status": "UNSUPPORTED",
@@ -332,7 +332,7 @@ complete_workflow = (
 
 
 # -----------------------------------
-# Test Application
+# Test Workflow
 # -----------------------------------
 
 if __name__ == "__main__":
@@ -354,7 +354,6 @@ if __name__ == "__main__":
         print("Classification: VALID")
 
         print("\n========== ANALYSIS RESULTS ==========")
-
         print("\nQuery Intent:")
         print(result["analysis"]["intent"])
 
